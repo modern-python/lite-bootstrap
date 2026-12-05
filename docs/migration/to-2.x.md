@@ -151,6 +151,22 @@ previous root level. Close application handlers or set root to `WARNING` yoursel
 if needed. `logging_unset_handlers` removals remain permanent
 ([#415](https://github.com/modern-python/lite-bootstrap/pull/415)).
 
+### Context variables in JSON logs
+
+Structlog context variables now appear in both structlog and stdlib JSON logs by
+default. Remove any redundant `merge_contextvars` from `logging_extra_processors`.
+Explicit structlog event or bound-logger fields take precedence over context
+variables; generated metadata such as level and logger name stays authoritative.
+
+Save the tokens returned by `structlog.contextvars.bind_contextvars(...)` and
+restore them with `structlog.contextvars.reset_contextvars(**tokens)` in a
+`finally` block, or clear bindings at each request/message boundary.
+Lite-bootstrap does not create IDs or manage these bindings, and sync/async
+context propagation still follows structlog's
+[context-variable rules](https://www.structlog.org/en/stable/contextvars.html).
+Review newly included fields: stdout JSON is not redacted; recognized structlog
+fields in Sentry issue events and breadcrumbs use the existing redaction policy.
+
 ### Trace context in JSON logs
 
 Treat JSON log `tracing` as optional. It contains `span_id` and `trace_id` inside a
