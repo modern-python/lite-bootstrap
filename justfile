@@ -45,4 +45,4 @@ publish:
 
 # Strict local docs build (no deploy). Mirrors CI's link/strict checks.
 docs-build:
-    uvx --with-requirements docs/requirements.txt mkdocs build --strict
+    uvx --from zensical==0.1.5 zensical build --strict
