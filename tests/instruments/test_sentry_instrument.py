@@ -23,6 +23,7 @@ if typing.TYPE_CHECKING:
     from sentry_sdk import _types as sentry_types
 
 from lite_bootstrap.instruments.sentry_instrument import (
+    IS_SENTRY_SDK_2,
     SentryConfig,
     SentryInstrument,
 )
@@ -620,7 +621,7 @@ def test_structlog_envelope_redacts_kwargs_and_excludes_skipped_breadcrumbs(
         logger.warning("breadcrumb", password=marker, component="worker")
         logger.warning(skipped, skip_sentry=True)
         std_logger.warning("dropped by hook")
-        logger.error("error", password=marker, component="worker")
+        logger.error("error", component="worker", details=[{"cookie": marker, "password": marker}])
         logger.error("error", component="other-worker")
         logger.error("")
         first, repeated, second = sentry_mock.mock_envelopes
@@ -861,7 +862,12 @@ def test_independent_structlog_renderer_scrubs_only_its_own_records(
         sentry.teardown()
 
 
-@pytest.mark.parametrize("capture_sentry_logs", [False, True], ids=["enable-logs", "capture-sentry-logs"])
+@pytest.mark.parametrize(
+    "capture_sentry_logs",
+    [pytest.param(False, id="enable-logs"), pytest.param(True, id="capture-sentry-logs")]
+    if IS_SENTRY_SDK_2
+    else [pytest.param(False, id="logging-integration")],
+)
 def test_opt_in_sentry_logs_leave_rendered_json_to_the_caller(
     minimal_sentry_config: SentryConfig,
     sentry_mock: SentryTestTransport,
@@ -876,14 +882,18 @@ def test_opt_in_sentry_logs_leave_rendered_json_to_the_caller(
         captured_logs.append((copy.deepcopy(log), hint.copy()))
         return log
 
+    integration_options: dict[str, typing.Any] = (
+        ({"capture_sentry_logs": True} if capture_sentry_logs else {})
+        if IS_SENTRY_SDK_2
+        else {"event_level": logging.ERROR}
+    )
+    client_options = {"enable_logs": not capture_sentry_logs} if IS_SENTRY_SDK_2 else {}
     config = dataclasses.replace(
         minimal_sentry_config,
-        sentry_integrations=[
-            LoggingIntegration(capture_sentry_logs=True) if capture_sentry_logs else LoggingIntegration()
-        ],
+        sentry_integrations=[LoggingIntegration(**integration_options)],
         sentry_additional_params={
             **minimal_sentry_config.sentry_additional_params,
-            "enable_logs": not capture_sentry_logs,
+            **client_options,
             "before_send_log": before_send_log,
         },
     )

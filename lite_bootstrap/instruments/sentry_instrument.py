@@ -1,4 +1,5 @@
 import dataclasses
+import importlib
 import logging
 import typing
 from collections.abc import Mapping
@@ -16,11 +17,15 @@ if typing.TYPE_CHECKING:
 
 if import_checker.is_sentry_installed:
     import sentry_sdk
+    from sentry_sdk.data_collection import _apply_key_value_collection_filtering
     from sentry_sdk.integrations._wsgi_common import request_body_within_bounds
     from sentry_sdk.integrations.logging import LoggingIntegration
-    from sentry_sdk.scrubber import EventScrubber
     from sentry_sdk.serializer import serialize
     from sentry_sdk.utils import event_from_exception
+
+    IS_SENTRY_SDK_2: typing.Final = sentry_sdk.VERSION.startswith("2.")
+    if IS_SENTRY_SDK_2:
+        EventScrubber = importlib.import_module("sentry_sdk.scrubber").EventScrubber
 
 
 _PII_KEY_DENYLIST: typing.Final = {"mode": "denylist", "terms": ["forwarded", "-ip", "remote-", "via", "-user"]}
@@ -143,11 +148,8 @@ def capture_request_exception(
     client = sentry_sdk.get_client()
     if not client.is_active():
         return
-    event, hint = event_from_exception(
-        exception,
-        client_options=client.options,
-        mechanism={"type": mechanism_type, "handled": handled},
-    )
+    kwargs: dict[str, typing.Any] = {"client_options": client.options} if IS_SENTRY_SDK_2 else {}
+    event, hint = event_from_exception(exception, mechanism={"type": mechanism_type, "handled": handled}, **kwargs)
     sentry_sdk.capture_event(enrich(event), hint=hint)
 
 
@@ -166,11 +168,41 @@ def warn_about_sentry_integrations_installed_earlier(integrations: typing.Sequen
         )
 
 
+def _scrub_structlog_value(value: object, *, deny_terms: list[str]) -> object:
+    if isinstance(value, dict):
+        filtered = _apply_key_value_collection_filtering(value, behaviour={"mode": "denylist", "terms": deny_terms})
+        return {key: _scrub_structlog_value(item, deny_terms=deny_terms) for key, item in filtered.items()}
+    if isinstance(value, list):
+        return [_scrub_structlog_value(item, deny_terms=deny_terms) for item in value]
+    return value
+
+
 def _scrub_structlog_extra(extra: dict[str, typing.Any]) -> dict[str, typing.Any]:
     options = sentry_sdk.get_client().options
-    scrubber = options["event_scrubber"] or EventScrubber(recursive=True, send_default_pii=options["send_default_pii"])
-    scrubber.scrub_dict(extra)
-    return serialize({"extra": extra})["extra"]
+    if IS_SENTRY_SDK_2:
+        scrubber = options["event_scrubber"] or EventScrubber(
+            recursive=True, send_default_pii=options["send_default_pii"]
+        )
+        scrubber.scrub_dict(extra)
+        filtered = extra
+    else:
+        # Keep redacting the legacy scrubber's cookie and address fields on SDK 3.
+        deny_terms = ["cookie", "phpsessid", "symfony"]
+        if not options["data_collection"]["user_info"]:
+            deny_terms.extend(
+                [
+                    "x_forwarded_for",
+                    "x-forwarded-for",
+                    "x_real_ip",
+                    "x-real-ip",
+                    "ip_address",
+                    "ip-address",
+                    "remote_addr",
+                    "remote-addr",
+                ]
+            )
+        filtered = _scrub_structlog_value(extra, deny_terms=deny_terms)
+    return serialize({"extra": filtered})["extra"]
 
 
 def _structlog_message(payload: StructuredLogPayload, record: object) -> str | None:
@@ -288,7 +320,13 @@ class SentryInstrument(BaseInstrument[SentryConfigT]):
         if not config.sentry_default_integrations:
             self._warn_breadcrumb_level_ignored("sentry_default_integrations is False")
             return config.sentry_integrations
-        logging_integration = LoggingIntegration(level=config.sentry_logging_breadcrumb_level, sentry_logs_level=None)
+        breadcrumb_level = config.sentry_logging_breadcrumb_level
+        kwargs: dict[str, typing.Any] = (
+            {"level": breadcrumb_level, "sentry_logs_level": None}
+            if IS_SENTRY_SDK_2
+            else {"breadcrumb_level": breadcrumb_level, "event_level": logging.ERROR, "level": None}
+        )
+        logging_integration = LoggingIntegration(**kwargs)
         return [*config.sentry_integrations, logging_integration]
 
     def _build_init_params(self) -> dict[str, typing.Any]:
