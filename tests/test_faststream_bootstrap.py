@@ -58,16 +58,9 @@ logger = structlog.getLogger(__name__)
 class _ShutdownCountingSpanExporter(InMemorySpanExporter):
     shutdown_calls = 0
 
-    def __init__(self, shutdown_error: Exception | None = None) -> None:
-        super().__init__()
-        self.shutdown_error = shutdown_error
-
     def shutdown(self) -> None:
         self.shutdown_calls += 1
         super().shutdown()
-        if self.shutdown_error is not None:
-            error, self.shutdown_error = self.shutdown_error, None
-            raise error
 
 
 @pytest.fixture
@@ -224,10 +217,18 @@ def test_faststream_lifecycle_failure_preserves_error_and_tears_down(
     bootstrapper.bootstrap()
     provider = get_tracer_provider()
     assert isinstance(provider, SDKTracerProvider)
-    exporter = _ShutdownCountingSpanExporter(ValueError("exporter shutdown failed") if teardown_fails else None)
+    exporter = _ShutdownCountingSpanExporter()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
+    shutdown_provider = provider.shutdown
+
+    def shutdown_with_optional_failure() -> None:
+        shutdown_provider()
+        if teardown_fails:
+            msg = "provider shutdown failed"
+            raise ValueError(msg)
 
     with (
+        patch.object(provider, "shutdown", side_effect=shutdown_with_optional_failure),
         patch.object(broker, "start", new=AsyncMock()),
         patch.object(broker, "stop", new=AsyncMock(side_effect=stop_broker)),
         pytest.raises(ValueError, match=failure_stage) as caught,
@@ -240,7 +241,7 @@ def test_faststream_lifecycle_failure_preserves_error_and_tears_down(
     assert not bootstrapper.is_bootstrapped
     assert exporter.shutdown_calls == 1
     if teardown_fails:
-        assert any("exporter shutdown failed" in note for note in caught.value.__notes__)
+        assert any("provider shutdown failed" in note for note in caught.value.__notes__)
 
 
 def test_faststream_reports_teardown_failure_after_successful_lifespan(broker: RedisBroker) -> None:
@@ -251,13 +252,20 @@ def test_faststream_reports_teardown_failure_after_successful_lifespan(broker: R
     bootstrapper.bootstrap()
     provider = get_tracer_provider()
     assert isinstance(provider, SDKTracerProvider)
-    exporter = _ShutdownCountingSpanExporter(ValueError("exporter shutdown failed"))
+    exporter = _ShutdownCountingSpanExporter()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
+    shutdown_provider = provider.shutdown
+
+    def fail_shutdown() -> None:
+        shutdown_provider()
+        msg = "provider shutdown failed"
+        raise ValueError(msg)
 
     with (
+        patch.object(provider, "shutdown", side_effect=fail_shutdown),
         patch.object(broker, "start", new=AsyncMock()),
         patch.object(broker, "stop", new=AsyncMock()),
-        pytest.raises(TeardownError, match="exporter shutdown failed"),
+        pytest.raises(TeardownError, match="provider shutdown failed"),
         TestClient(application),
     ):
         pass
