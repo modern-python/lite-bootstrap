@@ -30,8 +30,8 @@ adr-check:
 test *args:
     uv run --no-sync pytest {{ args }}
 
-test-ci:
-    uv run --no-sync pytest --cov=. --cov-report term-missing --cov-report xml
+test-ci *args:
+    uv run --no-sync pytest --cov=. --cov-report term-missing --cov-report xml {{ args }}
 
 test-branch:
     @just test --cov=. --cov-branch
