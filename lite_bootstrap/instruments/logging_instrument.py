@@ -97,6 +97,7 @@ class LoggingInstrument(BaseInstrument[LoggingConfigT]):
     @property
     def structlog_pre_chain_processors(self) -> list[typing.Any]:
         return [
+            structlog.contextvars.merge_contextvars,
             structlog.stdlib.add_log_level,
             structlog.stdlib.add_logger_name,
             tracer_injection,

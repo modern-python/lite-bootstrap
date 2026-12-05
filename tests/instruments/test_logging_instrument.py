@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 import json
 import logging
@@ -14,6 +15,73 @@ from lite_bootstrap.exceptions import TeardownError
 from lite_bootstrap.instruments.logging_instrument import LoggingConfig, LoggingInstrument
 from lite_bootstrap.instruments.opentelemetry_instrument import OpenTelemetryConfig, OpenTelemetryInstrument
 from tests.conftest import LoggingMock
+
+
+@pytest.mark.parametrize("use_structlog", [False, True])
+def test_json_logs_include_context_variables(capsys: pytest.CaptureFixture[str], *, use_structlog: bool) -> None:
+    instrument = LoggingInstrument(bootstrap_config=LoggingConfig())
+    try:
+        instrument.bootstrap()
+        with structlog.contextvars.bound_contextvars(
+            request_id="request-123", event="ambient message", level="critical", logger="ambient logger"
+        ):
+            log = structlog.get_logger(__name__) if use_structlog else logging.getLogger(__name__)
+            log.info("started")
+    finally:
+        instrument.teardown()
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["event"] == "started"
+    assert payload["request_id"] == "request-123"
+    assert payload["level"] == "info"
+    assert payload["logger"] == __name__
+
+
+def test_explicit_structlog_fields_override_context_variables(capsys: pytest.CaptureFixture[str]) -> None:
+    instrument = LoggingInstrument(bootstrap_config=LoggingConfig())
+    try:
+        instrument.bootstrap()
+        with structlog.contextvars.bound_contextvars(request_id="ambient"):
+            log = structlog.get_logger(__name__).bind(request_id="bound")
+            log.info("bound field")
+            log.info("event field", request_id="explicit")
+    finally:
+        instrument.teardown()
+
+    bound, explicit = map(json.loads, capsys.readouterr().out.splitlines())
+    assert bound["request_id"] == "bound"
+    assert explicit["request_id"] == "explicit"
+
+
+async def test_context_variables_stay_with_their_async_task(capsys: pytest.CaptureFixture[str]) -> None:
+    task_count = 2
+    barrier = asyncio.Barrier(task_count)
+
+    async def log_request(request_id: str) -> None:
+        with structlog.contextvars.bound_contextvars(request_id=request_id):
+            await barrier.wait()
+            structlog.get_logger(__name__).info(f"{request_id} structlog")
+            logging.getLogger(__name__).info("%s stdlib", request_id)
+
+    instrument = LoggingInstrument(bootstrap_config=LoggingConfig())
+    try:
+        instrument.bootstrap()
+        with structlog.contextvars.bound_contextvars(request_id="parent"):
+            await asyncio.gather(log_request("first"), log_request("second"))
+            structlog.get_logger(__name__).info("parent")
+        logging.getLogger(__name__).info("after context")
+    finally:
+        instrument.teardown()
+
+    payloads = {payload["event"]: payload for payload in map(json.loads, capsys.readouterr().out.splitlines())}
+    assert {event: payload.get("request_id") for event, payload in payloads.items()} == {
+        "first structlog": "first",
+        "first stdlib": "first",
+        "second structlog": "second",
+        "second stdlib": "second",
+        "parent": "parent",
+        "after context": None,
+    }
 
 
 def test_logging_instrument_simple(logging_mock: LoggingMock) -> None:

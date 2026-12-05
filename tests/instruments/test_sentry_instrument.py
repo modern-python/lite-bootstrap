@@ -747,6 +747,56 @@ def test_structlog_envelope_privacy_across_string_limit(
         sentry.teardown()
 
 
+def test_context_variables_are_redacted_in_sentry_events_and_breadcrumbs(
+    minimal_sentry_config: SentryConfig, sentry_mock: SentryTestTransport, capsys: pytest.CaptureFixture[str]
+) -> None:
+    marker = uuid.uuid4().hex
+    sentry = SentryInstrument(bootstrap_config=minimal_sentry_config)
+    logs = LoggingInstrument(bootstrap_config=LoggingConfig())
+    sentry.bootstrap()
+    logs.bootstrap()
+    try:
+        with structlog.contextvars.bound_contextvars(request_id="request-123", password=marker):
+            logger.warning("context breadcrumb")
+            logger.error("context error")
+        logger.error("later error")
+
+        breadcrumb_line, error_line, later_line = map(json.loads, capsys.readouterr().out.splitlines())
+        assert breadcrumb_line["password"] == marker
+        assert error_line["password"] == marker
+        assert "password" not in later_line
+        assert "request_id" not in later_line
+
+        first, second = sentry_mock.mock_envelopes
+        for envelope in (first, second):
+            assert marker.encode() not in envelope.serialize()
+        first_event = Envelope.deserialize(first.serialize()).get_event()
+        assert first_event is not None
+        assert first_event["contexts"]["structlog"] == {
+            "request_id": "request-123",
+            "password": "[Filtered]",
+        }
+        breadcrumbs = first_event["breadcrumbs"]
+        assert isinstance(breadcrumbs, dict)
+        assert any(
+            crumb.get("message") == "context breadcrumb"
+            and crumb.get("data", {}).get("request_id") == "request-123"
+            and crumb.get("data", {}).get("password") == "[Filtered]"
+            for crumb in breadcrumbs["values"]
+        )
+        later_event = Envelope.deserialize(second.serialize()).get_event()
+        assert later_event is not None
+        breadcrumbs = later_event["breadcrumbs"]
+        assert isinstance(breadcrumbs, dict)
+        assert any(
+            crumb.get("message") == "context error" and crumb.get("data", {}).get("password") == "[Filtered]"
+            for crumb in breadcrumbs["values"]
+        )
+    finally:
+        logs.teardown()
+        sentry.teardown()
+
+
 def test_message_less_structlog_error_is_scrubbed_in_sentry_envelopes(
     minimal_sentry_config: SentryConfig, sentry_mock: SentryTestTransport, capsys: pytest.CaptureFixture[str]
 ) -> None:
