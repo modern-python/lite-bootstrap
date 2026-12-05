@@ -142,11 +142,14 @@ answer with a 404 is not reported. The integration reports every exception excep
 
 Measured in-process on a do-nothing handler, over the same app without Sentry:
 
-| Sentry setup | sentry-sdk 2.73.0 |
-|---|---:|
-| lean capture, the default | +7.3 µs |
-| `sentry_lean_error_capture=False` | +70.7 µs |
-| the same, request carries a sampled `sentry-trace` | +74.4 µs |
+| Sentry setup | sentry-sdk 2.73.0 | sentry-sdk 3.0.2 |
+|---|---:|---:|
+| lean capture, the default | +7.3 µs | +6.7 µs |
+| `sentry_lean_error_capture=False` | +70.7 µs | +53.4 µs |
+| the same, request carries a sampled `sentry-trace` | +74.4 µs | +147.2 µs |
+
+The 3.0.2 column was measured on Apple M2 with CPython 3.15.0 using two runs of five
+rounds of 4,000 requests per scenario. The 2.73.0 column records the earlier measurements.
 
 sentry-sdk records installed integrations for the whole process, and `disabled_integrations`
 cannot remove one that an earlier `sentry_sdk.init` installed. That matters only with

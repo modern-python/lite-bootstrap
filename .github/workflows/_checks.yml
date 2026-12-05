@@ -65,6 +65,27 @@ jobs:
       - run: uv python pin ${{ matrix.python-version }}
       - run: just install
       - run: just test-ci
+  sentry-majors:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sentry-sdk: ["sentry-sdk>=2.70,<3", "sentry-sdk>=3,<4"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: extractions/setup-just@v4
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/pyproject.toml"
+      - run: uv python install 3.14
+      - run: uv python pin 3.14
+      - run: just install
+      - run: uv pip install "$SENTRY_SDK_REQUIREMENT"
+        env:
+          SENTRY_SDK_REQUIREMENT: ${{ matrix.sentry-sdk }}
+      - run: just test
+      - run: uv run --no-sync ty check
   free-threaded:
     runs-on: ubuntu-latest
     strategy:

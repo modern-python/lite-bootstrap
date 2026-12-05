@@ -94,12 +94,15 @@ event either way.
 
 Measured in-process on a do-nothing handler, over the same app without Sentry:
 
-| Sentry setup | sentry-sdk 2.73.0 |
-|---|---:|
-| lean capture, the default | +6.1 µs |
-| the same, request carries a sampled `sentry-trace` | +11.5 µs |
-| `sentry_lean_error_capture=False` | +57.1 µs |
-| the same, request carries a sampled `sentry-trace` | +59.2 µs |
+| Sentry setup | sentry-sdk 2.73.0 | sentry-sdk 3.0.2 |
+|---|---:|---:|
+| lean capture, the default | +6.1 µs | +6.5 µs |
+| the same, request carries a sampled `sentry-trace` | +11.5 µs | +11.4 µs |
+| `sentry_lean_error_capture=False` | +57.1 µs | +47.5 µs |
+| the same, request carries a sampled `sentry-trace` | +59.2 µs | +136.2 µs |
+
+The 3.0.2 column was measured on Apple M2 with CPython 3.15.0 using two runs of five
+rounds of 4,000 requests per scenario. The 2.73.0 column records the earlier measurements.
 
 sentry-sdk records installed integrations for the whole process, and `disabled_integrations`
 cannot remove one that an earlier `sentry_sdk.init` installed. That matters only with

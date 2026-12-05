@@ -62,16 +62,21 @@ the default synchronous transport for shutdown managed entirely by lite-bootstra
 
 ### Sentry logging integration
 
-lite-bootstrap supports sentry-sdk 2.70 and later 2.x releases. sentry-sdk 3.0 is not supported
-yet. Unless `sentry_integrations` already contains a `LoggingIntegration`, lite-bootstrap appends
-`LoggingIntegration(level=sentry_logging_breadcrumb_level, sentry_logs_level=None)`. It turns
-`ERROR` records into events, records breadcrumbs from `sentry_logging_breadcrumb_level` up and sends
-no Sentry Logs.
+lite-bootstrap supports sentry-sdk 2.70 and later 2.x and 3.x releases. Unless
+`sentry_integrations` already contains a `LoggingIntegration`, lite-bootstrap appends one:
 
-Turning `sentry_logs_level` off is free. lite-bootstrap never sets `enable_logs`, so Sentry
-Logs is off, but `SentryLogsHandler.emit` formats the record *before* it checks whether logs are
-enabled ([getsentry/sentry-python#7402](https://github.com/getsentry/sentry-python/issues/7402)) - it
-formats every `INFO`+ record and discards the result.
+- SDK 2.x: `LoggingIntegration(level=sentry_logging_breadcrumb_level, sentry_logs_level=None)`
+- SDK 3.x: `LoggingIntegration(breadcrumb_level=sentry_logging_breadcrumb_level, event_level=logging.ERROR, level=None)`
+
+Both configurations capture `ERROR` records as events, record breadcrumbs at or above the configured
+level, and keep Sentry Logs disabled. To opt in on 3.x, supply a logging integration with a Logs
+threshold through `level`. On 2.x, the `sentry_logs_level` threshold also avoids formatting records
+that the SDK would otherwise discard ([getsentry/sentry-python#7402](https://github.com/getsentry/sentry-python/issues/7402)).
+
+When upgrading to 3.x, review `sentry_additional_params`. SDK 3.0 rejects removed options including
+`enable_logs`, `enable_metrics`, `enable_tracing`, `stream_gen_ai_spans`, `trace_ignore_status_codes`,
+`event_scrubber`, and `send_default_pii`. Set request data collection through `data_collection` and
+configure log capture on the logging integration. `trace_lifecycle` remains available in 3.0. See the [Sentry 3.x migration guide](https://docs.sentry.io/platforms/python/migration/2.x-to-3.x/).
 
 Breadcrumbs start at `WARNING`, so an `INFO` record skips the breadcrumb handler. Recording it would
 cost about 6 µs per record. Set `sentry_logging_breadcrumb_level=logging.INFO` to get `INFO` records

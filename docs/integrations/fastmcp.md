@@ -85,13 +85,17 @@ attached, with lean capture on or off and with `MCPIntegration` on or off.
 
 Measured in-process per `tools/call` over stateless JSON HTTP, over the same app without Sentry:
 
-| Sentry setup | sentry-sdk 2.73.0 |
-|---|---:|
-| lean capture, the default | +20.6 µs |
-| `sentry_lean_error_capture=False` | +82.2 µs |
-| the same, request carries a sampled `sentry-trace` | +82.3 µs |
+| Sentry setup | sentry-sdk 2.73.0 | sentry-sdk 3.0.2 |
+|---|---:|---:|
+| lean capture, the default | +20.6 µs | −27.5 µs |
+| `sentry_lean_error_capture=False` | +82.2 µs | +5.5 µs |
+| the same, request carries a sampled `sentry-trace` | +82.3 µs | +142.5 µs |
 
-A tool call costs about 620 µs before Sentry, and rows differ by up to 15% between runs.
+The 3.0.2 column was measured on Apple M2 with CPython 3.15.0 using two runs of five
+rounds of 4,000 tool calls per scenario. The bare call took about 749 µs on this run and
+620 µs in the earlier 2.73.0 measurements. The lean and unsampled integration deltas
+were smaller than the run-to-run variation.
+
 
 ## Metrics
 

@@ -434,7 +434,8 @@ class LitestarSentryInstrument(SentryInstrument[LitestarConfig]):
             return
         warn_about_sentry_integrations_installed_earlier([LitestarIntegration])
         # LitestarIntegration ignores this logger too: Litestar logs every exception it handles.
-        sentry_logging.ignore_logger("litestar")
+        ignore_logger_for_events = getattr(sentry_logging, "ignore_logger_for_events", sentry_logging.ignore_logger)
+        ignore_logger_for_events("litestar")
         application_config: typing.Final = self.bootstrap_config.application_config
         application_config.middleware.insert(0, LitestarSentryCaptureMiddleware())
         application_config.after_exception.append(capture_litestar_exception_after_handling)
