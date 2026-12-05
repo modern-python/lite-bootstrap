@@ -10,13 +10,18 @@ Update lockfiles and any direct pins to match these supported versions:
 
 | Dependency | 2.x constraint | Applies to |
 | --- | --- | --- |
-| `sentry-sdk` | `>=2.70,<3` | Sentry extras |
+| `sentry-sdk` | `>=2.70,<4` | Sentry extras |
 | `opentelemetry-api`, `opentelemetry-sdk`, OTLP exporters | `>=1.42` | `otl` and `otl-http` extras |
 | `opentelemetry-instrumentation` and framework instrumentation | `>=0.63b0` | OpenTelemetry extras |
 | `litestar` | `>=2.22` | All Litestar extras |
 | `fastmcp` | `>=4.0,<5` | All FastMCP extras |
 
-Sentry 3 is unsupported. For FastMCP 3, follow the
+Sentry SDK 2.70+ and 3.x are supported
+([#471](https://github.com/modern-python/lite-bootstrap/pull/471)). When upgrading
+to SDK 3, review custom `sentry_additional_params` and `LoggingIntegration`
+configuration against the [Sentry logging guide](../introduction/configuration.md#sentry-logging-integration).
+
+For FastMCP 3, follow the
 [FastMCP 4 upgrade guide](https://github.com/PrefectHQ/fastmcp/blob/main/docs/getting-started/upgrading/from-fastmcp-3.mdx).
 FastMCP access logs now include notifications and pre-handler failures, increasing
 log volume. Sources:
