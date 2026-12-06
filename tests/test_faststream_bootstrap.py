@@ -732,8 +732,7 @@ async def test_faststream_health_check_cancels_concurrent_broker_pings_and_probe
         nonlocal finished
         try:
             await started.wait()
-            await blocked.wait()
-            return True
+            return await blocked.wait()
         finally:
             finished += 1
 
