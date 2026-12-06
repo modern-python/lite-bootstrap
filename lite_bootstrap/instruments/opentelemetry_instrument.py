@@ -1,6 +1,5 @@
 import contextlib
 import dataclasses
-import logging
 import os
 import typing
 import urllib.parse
@@ -233,9 +232,6 @@ class OpenTelemetryInstrument(BaseInstrument[OpenTelemetryConfigT]):
     _owned_instrumentors: list[tuple["BaseInstrumentor", dict[str, typing.Any]]] = dataclasses.field(
         default_factory=list, init=False, repr=False, compare=False
     )
-    _prior_logger_disabled: dict[str, bool] = dataclasses.field(
-        default_factory=dict, init=False, repr=False, compare=False
-    )
 
     @classmethod
     def is_configured(cls, bootstrap_config: "OpenTelemetryConfig") -> bool:
@@ -280,12 +276,6 @@ class OpenTelemetryInstrument(BaseInstrument[OpenTelemetryConfigT]):
         )
         environment_patterns: typing.Final = {url.strip() for url in environment_urls.split(",") if url.strip()}
         return sorted(set(self.bootstrap_config.opentelemetry_excluded_urls) | environment_patterns)
-
-    def _silence_otel_loggers(self) -> None:
-        for logger_name in ("opentelemetry.instrumentation.instrumentor", "opentelemetry.trace"):
-            otel_logger = logging.getLogger(logger_name)
-            self._prior_logger_disabled[logger_name] = otel_logger.disabled
-            otel_logger.disabled = True
 
     def _build_resource(self) -> "resources.Resource":
         config = self.bootstrap_config
@@ -419,7 +409,6 @@ class OpenTelemetryInstrument(BaseInstrument[OpenTelemetryConfigT]):
             self._bootstrap_telemetry()
 
     def _bootstrap_telemetry(self) -> None:
-        self._silence_otel_loggers()
         resource = self._build_resource()
         self._bootstrap_traces(resource)
         self._bootstrap_metrics(resource)
@@ -434,9 +423,6 @@ class OpenTelemetryInstrument(BaseInstrument[OpenTelemetryConfigT]):
                 instrumentor, params = self._owned_instrumentors.pop()
                 with teardown_errors.capture(type(instrumentor).__name__):
                     instrumentor.uninstrument(**params)
-            for logger_name, prior in self._prior_logger_disabled.items():
-                logging.getLogger(logger_name).disabled = prior
-            self._prior_logger_disabled.clear()
             if self._tracer_provider is not None:
                 try:
                     with teardown_errors.capture("TracerProvider"):

@@ -184,7 +184,8 @@ if import_checker.is_fastmcp_installed:
                 raise
             finally:
                 self.tool_call_duration_seconds.labels(tool=tool_name).observe(time.perf_counter() - start_time)
-            self.tool_calls_total.labels(tool=tool_name, status=_TOOL_CALL_STATUS_SUCCESS).inc()
+            outcome = _TOOL_CALL_STATUS_ERROR if result.is_error else _TOOL_CALL_STATUS_SUCCESS
+            self.tool_calls_total.labels(tool=tool_name, status=outcome).inc()
             return result
 
     class FastMcpLoggingMiddleware(Middleware):

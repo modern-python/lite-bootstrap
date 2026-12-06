@@ -18,6 +18,7 @@ from fastmcp.server.http import StarletteWithLifespan
 from fastmcp.server.middleware import MiddlewareContext
 from fastmcp.server.providers.addressing import hash_tool, hashed_backend_name
 from fastmcp.server.transforms.tool_transform import ToolTransform
+from fastmcp.tools import ToolResult
 from fastmcp.tools.tool_transform import ToolTransformConfig
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace import TracerProvider as SDKTracerProvider
@@ -861,7 +862,8 @@ async def test_fastmcp_prometheus_hashed_proxy_aliases_share_metric_samples() ->
 
 
 @pytest.mark.parametrize("tool_source", ["registered", "mounted", "transformed", "hashed"])
-async def test_fastmcp_prometheus_counts_tool_calls(tool_source: str) -> None:
+@pytest.mark.parametrize("returned_error", [False, True], ids=["raised-error", "returned-error"])
+async def test_fastmcp_prometheus_counts_tool_calls(tool_source: str, returned_error: bool) -> None:
     bootstrapper = FastMcpBootstrapper(bootstrap_config=_make_test_config())
     application = bootstrapper.bootstrap()
     echo_name = f"echo_{uuid.uuid4().hex}"
@@ -870,8 +872,10 @@ async def test_fastmcp_prometheus_counts_tool_calls(tool_source: str) -> None:
     def echo(text: str) -> str:
         return text
 
-    def failing() -> str:
+    def failing() -> ToolResult:
         message = "boom"
+        if returned_error:
+            return ToolResult(content=message, is_error=True)
         raise ValueError(message)
 
     tool_server = FastMCP() if tool_source == "mounted" else application
