@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 import dataclasses
 import json
@@ -36,6 +37,7 @@ from starlette.testclient import TestClient
 from lite_bootstrap import FastStreamBootstrapper, FastStreamConfig
 from lite_bootstrap.bootstrappers import faststream_bootstrapper
 from lite_bootstrap.bootstrappers.faststream_bootstrapper import (
+    FastStreamHealthChecksInstrument,
     FastStreamLoggingInstrument,
     FastStreamOpenTelemetryInstrument,
     FastStreamPrometheusInstrument,
@@ -656,6 +658,43 @@ async def test_faststream_health_check_fails_when_second_broker_is_down(broker: 
         bootstrapper.teardown()
 
 
+@pytest.mark.parametrize("with_probe", [False, True])
+async def test_faststream_health_check_returns_unhealthy_json_when_broker_ping_raises(
+    broker: RedisBroker, with_probe: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = FastStreamConfig(
+        application=faststream.asgi.AsgiFastStream(broker),
+        logging_enabled=False,
+        health_checks_probes={"db": passing_probe} if with_probe else {},
+    )
+    second_broker = RedisBroker()
+    config.application.add_broker(second_broker)
+    bootstrapper = FastStreamBootstrapper(bootstrap_config=config)
+    application = bootstrapper.bootstrap()
+    error = RuntimeError("broker ping failed")
+    try:
+        with (
+            patch.object(broker, "ping", new=AsyncMock(side_effect=error)),
+            patch.object(second_broker, "ping", new=AsyncMock(return_value=True)) as second_ping,
+            TestClient(app=application, raise_server_exceptions=False) as test_client,
+        ):
+            response = test_client.get(config.health_checks_path)
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert response.headers["content-type"] == "application/json"
+        assert response.json() == {
+            "health_status": False,
+            "service_name": config.service_name_or_default,
+            "service_version": config.service_version_or_default,
+        }
+        second_ping.assert_awaited_once_with(timeout=config.faststream_health_check_broker_timeout)
+        failures = [record for record in caplog.records if record.levelno == logging.WARNING and record.exc_info]
+        assert len(failures) == 1
+        assert failures[0].exc_info
+        assert failures[0].exc_info[1] is error
+    finally:
+        bootstrapper.teardown()
+
+
 async def test_faststream_health_check_pings_every_broker(broker: RedisBroker) -> None:
     expected_timeout = 3.0
     second_broker = RedisBroker()
@@ -678,6 +717,65 @@ async def test_faststream_health_check_pings_every_broker(broker: RedisBroker) -
         second_ping.assert_called_once_with(timeout=expected_timeout)
     finally:
         bootstrapper.teardown()
+
+
+@pytest.mark.parametrize("with_probe", [False, True])
+async def test_faststream_health_check_cancels_concurrent_broker_pings_and_probes(
+    broker: RedisBroker, with_probe: bool
+) -> None:
+    expected_checks = 2 + int(with_probe)
+    started = asyncio.Barrier(expected_checks + 1)
+    blocked = asyncio.Event()
+    finished = 0
+
+    async def check(**_kwargs: object) -> bool:
+        nonlocal finished
+        try:
+            await started.wait()
+            return await blocked.wait()
+        finally:
+            finished += 1
+
+    config = FastStreamConfig(
+        application=faststream.asgi.AsgiFastStream(broker),
+        logging_enabled=False,
+        health_checks_probes={"db": check} if with_probe else {},
+    )
+    second_broker = RedisBroker()
+    config.application.add_broker(second_broker)
+    instrument = FastStreamHealthChecksInstrument(bootstrap_config=config)
+    with (
+        patch.object(broker, "ping", new=AsyncMock(side_effect=check)),
+        patch.object(second_broker, "ping", new=AsyncMock(side_effect=check)),
+    ):
+        task = asyncio.create_task(instrument.define_health_status())
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert finished == expected_checks
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+
+@pytest.mark.parametrize("with_probe", [False, True])
+async def test_faststream_health_check_propagates_broker_ping_cancellation(
+    broker: RedisBroker, with_probe: bool
+) -> None:
+    instrument = FastStreamHealthChecksInstrument(
+        bootstrap_config=FastStreamConfig(
+            application=faststream.asgi.AsgiFastStream(broker),
+            health_checks_probes={"db": passing_probe} if with_probe else {},
+        )
+    )
+    with (
+        patch.object(broker, "ping", new=AsyncMock(side_effect=asyncio.CancelledError)),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await instrument.define_health_status()
 
 
 @pytest.mark.parametrize(
