@@ -14,6 +14,52 @@ ALLOWED_NON_STDLIB_ROOTS = frozenset({"lite_bootstrap", "typing_extensions"})
 PACKAGE_ROOT = pathlib.Path(lite_bootstrap.__file__).parent
 
 
+def test_fastapi_bootstraps_without_its_opentelemetry_instrumentor() -> None:
+    result = subprocess.run(  # noqa: S603
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            """
+import importlib.abc
+import sys
+import warnings
+
+class MissingFastAPIInstrumentor(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path, target=None):
+        if fullname == "opentelemetry.instrumentation.fastapi":
+            raise ModuleNotFoundError(fullname)
+        return None
+
+sys.meta_path.insert(0, MissingFastAPIInstrumentor())
+sys.path.insert(0, sys.argv[1])
+
+from opentelemetry.trace import ProxyTracerProvider, get_tracer_provider
+from starlette.testclient import TestClient
+from lite_bootstrap import FastAPIBootstrapper, FastAPIConfig, InstrumentDependencyMissingWarning
+
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    bootstrapper = FastAPIBootstrapper(FastAPIConfig(
+        logging_enabled=False, prometheus_metrics_path="", opentelemetry_log_traces=True,
+    ))
+    with TestClient(bootstrapper.bootstrap()) as client:
+        assert client.get("/health/").status_code == 200
+
+assert [str(w.message) for w in caught] == ["opentelemetry-instrumentation-fastapi is not installed"]
+assert caught[0].category is InstrumentDependencyMissingWarning
+assert isinstance(get_tracer_provider(), ProxyTracerProvider)
+""",
+            str(PACKAGE_ROOT.parent),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
 def _unguarded_third_party_imports(path: pathlib.Path) -> set[str]:
     # Only tree.body — statements nested in `if import_checker.is_X_installed:` or
     # `if typing.TYPE_CHECKING:` are deeper and are exactly what this invariant permits.

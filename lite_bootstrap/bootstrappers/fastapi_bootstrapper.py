@@ -212,10 +212,15 @@ class FastAPIHealthChecksInstrument(HealthChecksInstrument[FastAPIConfig]):
 
 @dataclasses.dataclass(kw_only=True)
 class FastAPIOpenTelemetryInstrument(OpenTelemetryInstrument[FastAPIConfig]):
+    missing_dependency_message = "opentelemetry-instrumentation-fastapi is not installed"
     _owns_app_instrumentation: bool = dataclasses.field(default=False, init=False, repr=False, compare=False)
     _restore_infrastructure_exclusions: typing.Callable[[], None] | None = dataclasses.field(
         default=None, init=False, repr=False, compare=False
     )
+
+    @staticmethod
+    def dependencies_installed() -> bool:
+        return OpenTelemetryInstrument.dependencies_installed() and import_checker.is_fastapi_opentelemetry_installed
 
     def _bootstrap_telemetry(self) -> None:
         super()._bootstrap_telemetry()

@@ -68,6 +68,31 @@ def test_opentelemetry_instrument_empty_instruments() -> None:
 _SAMPLER_ENV_VARS: typing.Final = ("OTEL_TRACES_SAMPLER", "OTEL_TRACES_SAMPLER_ARG")
 
 
+@pytest.mark.parametrize("dependency", ["lite_bootstrap_missing_instrumentor_target>=1", "typing-extensions<0"])
+def test_opentelemetry_reports_custom_instrumentor_dependency_errors(
+    dependency: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    class UnavailableInstrumentor(BaseInstrumentor):
+        def instrumentation_dependencies(self) -> typing.Collection[str]:
+            return (dependency,)
+
+        def _instrument(self, **kwargs: object) -> None: ...
+
+        def _uninstrument(self, **kwargs: object) -> None: ...
+
+    custom = UnavailableInstrumentor()
+    instrument = OpenTelemetryInstrument(
+        bootstrap_config=OpenTelemetryConfig(opentelemetry_log_traces=True, opentelemetry_instrumentors=[custom])
+    )
+    try:
+        with caplog.at_level(logging.ERROR, logger="opentelemetry.instrumentation.instrumentor"):
+            instrument.bootstrap()
+        assert not custom.is_instrumented_by_opentelemetry
+        assert any(record.levelno == logging.ERROR and dependency in record.message for record in caplog.records)
+    finally:
+        instrument.teardown()
+
+
 @pytest.fixture
 def without_sampler_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for env_var in _SAMPLER_ENV_VARS:
@@ -236,24 +261,24 @@ def test_opentelemetry_instrument_teardown_resets_tracer_provider_when_shutdown_
     assert instrument._tracer_provider is None  # noqa: SLF001
 
 
-def test_opentelemetry_teardown_restores_disabled_loggers() -> None:
+@pytest.mark.parametrize("disabled", [False, True])
+def test_opentelemetry_preserves_logger_configuration(monkeypatch: pytest.MonkeyPatch, disabled: bool) -> None:
     instrumentor_logger = logging.getLogger("opentelemetry.instrumentation.instrumentor")
     trace_logger = logging.getLogger("opentelemetry.trace")
-    # Capture pre-bootstrap state so the assertion is independent of test order.
-    prior_instrumentor_disabled = instrumentor_logger.disabled
-    prior_trace_disabled = trace_logger.disabled
+    monkeypatch.setattr(instrumentor_logger, "disabled", disabled)
+    monkeypatch.setattr(trace_logger, "disabled", disabled)
 
     instrument = OpenTelemetryInstrument(
         bootstrap_config=OpenTelemetryConfig(opentelemetry_log_traces=True),
     )
-    instrument.bootstrap()
-    assert instrumentor_logger.disabled is True
-    assert trace_logger.disabled is True
-
-    instrument.teardown()
-
-    assert instrumentor_logger.disabled is prior_instrumentor_disabled
-    assert trace_logger.disabled is prior_trace_disabled
+    try:
+        instrument.bootstrap()
+        assert instrumentor_logger.disabled is disabled
+        assert trace_logger.disabled is disabled
+    finally:
+        instrument.teardown()
+    assert instrumentor_logger.disabled is disabled
+    assert trace_logger.disabled is disabled
 
 
 @pytest.mark.parametrize(
@@ -417,7 +442,6 @@ def test_opentelemetry_teardown_aggregates_instrumentor_and_shutdown_errors() ->
     assert any("instrumentor boom" in m for m in error_msgs), error_msgs
     assert any("shutdown boom" in m for m in error_msgs), error_msgs
     assert instrument._tracer_provider is None  # noqa: SLF001
-    assert instrument._prior_logger_disabled == {}  # noqa: SLF001
 
 
 # The grpc otlp exporter's dotted submodules are already cached in sys.modules from
@@ -566,9 +590,8 @@ def test_bootstrap_warns_when_a_tracer_provider_is_already_installed() -> None:
 
     `set_tracer_provider` is refused when the application installed its own provider first, so the
     exporter, sampler and resource configured here are never used, and the BatchSpanProcessor
-    worker thread the instrument started runs idle until teardown. The SDK's own complaint about
-    the refusal goes to a logger `_silence_otel_loggers` has just disabled, so without this warning
-    nothing reports it.
+    worker thread the instrument started runs idle until teardown. The warning explains which
+    configured settings are ignored, beyond the SDK's own provider-override log message.
     """
     application_provider = SDKTracerProvider()
     set_tracer_provider(application_provider)
