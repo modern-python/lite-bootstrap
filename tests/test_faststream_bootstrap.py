@@ -505,6 +505,37 @@ def test_faststream_logging_replaces_faststream_stderr_handler(
     assert faststream_logger.propagate is original_propagate
 
 
+@pytest.mark.parametrize("propagate", [False, True])
+def test_faststream_logging_teardown_restores_logger_configuration(
+    broker: RedisBroker, monkeypatch: pytest.MonkeyPatch, propagate: bool
+) -> None:
+    bootstrapper = FastStreamBootstrapper(
+        bootstrap_config=FastStreamConfig(
+            faststream_log_level=logging.WARNING,
+            application=faststream.asgi.AsgiFastStream(broker),
+        )
+    )
+    faststream_logger = logging.getLogger("faststream")
+    original_level = faststream_logger.level
+    handlers = [logging.NullHandler()]
+    monkeypatch.setattr(faststream_logger, "handlers", handlers)
+    monkeypatch.setattr(faststream_logger, "propagate", propagate)
+    faststream_logger.setLevel(logging.DEBUG)
+    try:
+        bootstrapper.bootstrap()
+        assert faststream_logger.level == logging.WARNING
+        assert faststream_logger.handlers == []
+        assert faststream_logger.propagate is True
+
+        bootstrapper.teardown()
+        assert faststream_logger.level == logging.DEBUG
+        assert faststream_logger.handlers is handlers
+        assert faststream_logger.propagate is propagate
+    finally:
+        bootstrapper.teardown()
+        faststream_logger.setLevel(original_level)
+
+
 def test_faststream_config_default_application() -> None:
     config = FastStreamConfig()
     assert isinstance(config.application, faststream.asgi.AsgiFastStream)
