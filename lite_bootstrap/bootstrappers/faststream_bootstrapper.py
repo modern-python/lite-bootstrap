@@ -192,6 +192,7 @@ class FastStreamLoggingInstrument(LoggingInstrument[FastStreamConfig]):
         default=None, init=False, repr=False, compare=False
     )
     _prior_faststream_propagate: bool = dataclasses.field(default=False, init=False, repr=False, compare=False)
+    _prior_faststream_level: int = dataclasses.field(default=logging.NOTSET, init=False, repr=False, compare=False)
 
     def bootstrap(self) -> None:
         super().bootstrap()
@@ -200,6 +201,7 @@ class FastStreamLoggingInstrument(LoggingInstrument[FastStreamConfig]):
             faststream_stdlib_logger = logging.getLogger("faststream")
             self._prior_faststream_handlers = faststream_stdlib_logger.handlers
             self._prior_faststream_propagate = faststream_stdlib_logger.propagate
+            self._prior_faststream_level = faststream_stdlib_logger.level
             faststream_stdlib_logger.handlers = []
             faststream_stdlib_logger.propagate = True
             logger = structlog.get_logger("faststream")
@@ -221,6 +223,7 @@ class FastStreamLoggingInstrument(LoggingInstrument[FastStreamConfig]):
                     faststream_stdlib_logger = logging.getLogger("faststream")
                     faststream_stdlib_logger.handlers = self._prior_faststream_handlers
                     faststream_stdlib_logger.propagate = self._prior_faststream_propagate
+                    faststream_stdlib_logger.setLevel(self._prior_faststream_level)
                     self._prior_faststream_handlers = None
 
 
