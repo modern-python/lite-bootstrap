@@ -19,6 +19,7 @@ which most of these targets do not install.
 import asyncio
 import contextlib
 import sys
+import sysconfig
 import typing
 import warnings
 
@@ -64,8 +65,11 @@ if import_checker.is_sentry_installed:
             """Drop the envelope."""
 
 
-OTLP_ENDPOINT: typing.Final = "localhost:4317"
-PYROSCOPE_ENDPOINT: typing.Final = "http://localhost:4040"
+FREE_THREADED: typing.Final = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+OTLP_PROTOCOL: typing.Final = "http" if FREE_THREADED else "grpc"
+OTLP_TRACES_ENDPOINT: typing.Final = "http://localhost:4318/v1/traces" if FREE_THREADED else "localhost:4317"
+OTLP_METRICS_ENDPOINT: typing.Final = "http://localhost:4318/v1/metrics" if FREE_THREADED else "localhost:4317"
+PYROSCOPE_ENDPOINT: typing.Final = None if FREE_THREADED else "http://localhost:4040"
 SENTRY_DSN: typing.Final = "https://testdsn@localhost/1"
 SENTRY_PARAMS: typing.Final = {"transport": DroppingTransport()} if import_checker.is_sentry_installed else {}
 HEALTH_PATH: typing.Final = "/floor-health/"
@@ -142,8 +146,9 @@ def _free() -> None:
             sentry_additional_params=SENTRY_PARAMS,
             sentry_tags={"floor": "smoke"},
             pyroscope_endpoint=PYROSCOPE_ENDPOINT,
-            opentelemetry_endpoint=OTLP_ENDPOINT,
-            opentelemetry_metrics_endpoint=OTLP_ENDPOINT,
+            opentelemetry_endpoint=OTLP_TRACES_ENDPOINT,
+            opentelemetry_metrics_endpoint=OTLP_METRICS_ENDPOINT,
+            opentelemetry_exporter_protocol=OTLP_PROTOCOL,
             opentelemetry_log_traces=True,
         )
     )
@@ -194,8 +199,9 @@ def _fastapi() -> None:
             sentry_dsn=SENTRY_DSN,
             sentry_additional_params=SENTRY_PARAMS,
             pyroscope_endpoint=PYROSCOPE_ENDPOINT,
-            opentelemetry_endpoint=OTLP_ENDPOINT,
-            opentelemetry_metrics_endpoint=OTLP_ENDPOINT,
+            opentelemetry_endpoint=OTLP_TRACES_ENDPOINT,
+            opentelemetry_metrics_endpoint=OTLP_METRICS_ENDPOINT,
+            opentelemetry_exporter_protocol=OTLP_PROTOCOL,
             opentelemetry_log_traces=True,
         )
     )
@@ -245,8 +251,9 @@ def _litestar() -> None:
             sentry_dsn=SENTRY_DSN,
             sentry_additional_params=SENTRY_PARAMS,
             pyroscope_endpoint=PYROSCOPE_ENDPOINT,
-            opentelemetry_endpoint=OTLP_ENDPOINT,
-            opentelemetry_metrics_endpoint=OTLP_ENDPOINT,
+            opentelemetry_endpoint=OTLP_TRACES_ENDPOINT,
+            opentelemetry_metrics_endpoint=OTLP_METRICS_ENDPOINT,
+            opentelemetry_exporter_protocol=OTLP_PROTOCOL,
             opentelemetry_log_traces=True,
         )
     )
@@ -266,8 +273,9 @@ def _faststream() -> None:
             sentry_dsn=SENTRY_DSN,
             sentry_additional_params=SENTRY_PARAMS,
             pyroscope_endpoint=PYROSCOPE_ENDPOINT,
-            opentelemetry_endpoint=OTLP_ENDPOINT,
-            opentelemetry_metrics_endpoint=OTLP_ENDPOINT,
+            opentelemetry_endpoint=OTLP_TRACES_ENDPOINT,
+            opentelemetry_metrics_endpoint=OTLP_METRICS_ENDPOINT,
+            opentelemetry_exporter_protocol=OTLP_PROTOCOL,
             opentelemetry_log_traces=True,
         )
     )
@@ -311,8 +319,9 @@ def _fastmcp() -> None:
             sentry_dsn=SENTRY_DSN,
             sentry_additional_params=SENTRY_PARAMS,
             pyroscope_endpoint=PYROSCOPE_ENDPOINT,
-            opentelemetry_endpoint=OTLP_ENDPOINT,
-            opentelemetry_metrics_endpoint=OTLP_ENDPOINT,
+            opentelemetry_endpoint=OTLP_TRACES_ENDPOINT,
+            opentelemetry_metrics_endpoint=OTLP_METRICS_ENDPOINT,
+            opentelemetry_exporter_protocol=OTLP_PROTOCOL,
             opentelemetry_log_traces=True,
         )
     )
@@ -340,7 +349,11 @@ def main() -> None:
         sys.exit(f"usage: floor_smoke.py {{{'|'.join(TARGETS)}}}")
     warnings.filterwarnings("error", category=InstrumentDependencyMissingWarning)
     target = sys.argv[1]
+    if FREE_THREADED:
+        assert not sys._is_gil_enabled(), "GIL enabled before bootstrap"  # noqa: SLF001  # ty: ignore[missing-attribute]
     TARGETS[target]()
+    if FREE_THREADED:
+        assert not sys._is_gil_enabled(), "GIL enabled after teardown"  # noqa: SLF001  # ty: ignore[missing-attribute]
     print(f"floor smoke OK: {target} on {sys.version}")  # noqa: T201
 
 
