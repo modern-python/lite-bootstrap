@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import dataclasses
+import functools
 import json
 import logging
 import typing
@@ -173,7 +174,12 @@ class FastStreamHealthChecksInstrument(HealthChecksInstrument[FastStreamConfig])
             return False
 
         timeout = config.faststream_health_check_broker_timeout
-        results = await asyncio.gather(*(broker.ping(timeout=timeout) for broker in config.application.brokers))
+        results = await asyncio.gather(
+            *(
+                self._run_probe(f"broker[{index}]", functools.partial(broker.ping, timeout=timeout))
+                for index, broker in enumerate(config.application.brokers)
+            )
+        )
         return all(results)
 
 
