@@ -39,6 +39,10 @@ Those instruments can be bootstrapped for:
 - [FastMCP](https://lite-bootstrap.modern-python.org/integrations/fastmcp/)
 - [services and scripts without frameworks](https://lite-bootstrap.modern-python.org/integrations/free/)
 
+<p align="center">
+  <img src="docs/assets/lite-bootstrap-sticker.png" alt="lite-bootstrap sticker" width="240">
+</p>
+
 ## Lifecycle constraints
 
 A few constraints that aren't obvious from the API:
