@@ -1,8 +1,8 @@
 """Free-threaded (nogil) smoke test.
 
-Run under a free-threaded interpreter with the ft-ready extras installed (no
-orjson). Exits non-zero on failure. Proves: the interpreter is free-threaded,
-orjson is absent, the logging serializer's stdlib-json fallback produces
+Run under a free-threaded interpreter with the ft-ready extras installed.
+Exits non-zero on failure. Proves: the interpreter is free-threaded,
+the logging serializer produces
 parseable output, a FastAPI bootstrap runs bootstrap()/teardown() clean, and
 OTLP export works over the http exporter (grpc/grpcio stays absent). Not a
 pytest test (conftest.py hard-imports opentelemetry, which the ft leg does
@@ -18,7 +18,6 @@ from lite_bootstrap.instruments.opentelemetry_instrument import OpenTelemetryCon
 
 def main() -> None:
     assert sys._is_gil_enabled() is False, "expected a free-threaded interpreter"  # noqa: SLF001  # ty: ignore[missing-attribute]
-    assert import_checker.is_orjson_installed is False, "orjson must be absent on the ft leg"
 
     formatted = _serialize_log_to_string({"event": "ft ok", "level": "info", "n": 1})
     payload = StructuredLogPayload.parse(formatted)

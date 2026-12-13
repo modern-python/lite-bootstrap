@@ -81,7 +81,7 @@ def _emit_span() -> None:
         pass
 
 
-def _check_orjson_serializer() -> None:
+def _check_log_serializer() -> None:
     payload = StructuredLogPayload.parse(_serialize_log_to_string({"event": "floor ok", "level": "info", "n": 1}))
     assert payload is not None
     assert payload.message == "floor ok"
@@ -155,8 +155,7 @@ def _free() -> None:
     bootstrapper.bootstrap()
     try:
         _emit_span()
-        if import_checker.is_orjson_installed:
-            _check_orjson_serializer()
+        _check_log_serializer()
     finally:
         bootstrapper.teardown()
 

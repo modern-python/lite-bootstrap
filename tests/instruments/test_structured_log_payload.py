@@ -1,8 +1,6 @@
 from lite_bootstrap.instruments.logging_factory import (
     STRUCTLOG_META_KEYS,
     StructuredLogPayload,
-    _dumps_orjson,
-    _dumps_stdlib,
     _serialize_log_to_string,
 )
 
@@ -81,13 +79,8 @@ def test_round_trip_through_real_serializer_strips_every_meta_key() -> None:
     assert not (payload.extra.keys() & STRUCTLOG_META_KEYS)
 
 
-def test_dumps_stdlib_matches_orjson_output() -> None:
-    event = {"event": "hello café", "level": "info", "n": 1, "ok": True, "nested": {"a": [1, 2]}}
-    assert _dumps_stdlib(event) == _dumps_orjson(event)
-
-
 def test_dumps_stdlib_is_compact_utf8() -> None:
-    assert _dumps_stdlib({"k": "café", "n": 1}) == '{"k":"café","n":1}'
+    assert _serialize_log_to_string({"k": "café", "n": 1}) == '{"k":"café","n":1}'
 
 
 def test_parse_round_trips_under_active_loader() -> None:
