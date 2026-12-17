@@ -1,0 +1,31 @@
+name: Native profiling probe
+on:
+  push:
+    branches: [probe-pyroscope-315t-native]
+
+permissions:
+  contents: read
+
+jobs:
+  profiling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v8.2.0
+      - name: Install Linux x86-64 free-threaded Python and wheel-only floors
+        run: |
+          uname -sm
+          test "$(uname -sm)" = "Linux x86_64"
+          uv python install 3.15t
+          uv venv --python 3.15t
+          .venv/bin/python -VV
+          printf '%s\n' 'pyroscope-io==1.0.1' 'opentelemetry-instrumentation-fastapi' > profiling.in
+          uv pip compile pyproject.toml profiling.in --extra fastapi-metrics --extra logging --extra sentry --extra otl-http --extra pyroscope --resolution lowest-direct --only-binary :all: -o floors.txt
+          uv pip install --only-binary :all: -r floors.txt
+          uv pip install --no-deps .
+      - name: Run profiling lifecycle and send samples to loopback
+        run: timeout 100s .venv/bin/python -u scripts/native_profile_probe.py | tee profiler.log
+      - name: Decode uploaded pprof payloads and require nonzero samples
+        if: always() && hashFiles('profiler.log') != ''
+        run: .venv/bin/python scripts/check_native_profile.py profiler.log
