@@ -6,17 +6,16 @@ filtering bound logger writing orjson bytes, without lite-bootstrap, as a refere
 
 import contextlib
 import dataclasses
+import importlib
 import logging
 import os
 import typing
 
-import orjson
 import structlog
 from common import DSN, TRANSPORT, Cleanup, Op
 from opentelemetry import context, trace
 from opentelemetry.sdk.trace import TracerProvider
 
-from lite_bootstrap.instruments import logging_factory, logging_instrument
 from lite_bootstrap.instruments.logging_instrument import LoggingConfig, LoggingInstrument
 from lite_bootstrap.instruments.sentry_instrument import SentryConfig, SentryInstrument
 
@@ -27,7 +26,6 @@ class LogScenario:
     sentry: dict[str, typing.Any] | None = None
     span: bool = False
     native: bool = False
-    stdlib_json: bool = False
 
 
 SCENARIOS: typing.Final = {
@@ -35,7 +33,6 @@ SCENARIOS: typing.Final = {
     "info": LogScenario(call="info"),
     "info_kw5": LogScenario(call="info_kw5"),
     "debug_filtered": LogScenario(call="debug"),
-    "info_stdjson": LogScenario(call="info", stdlib_json=True),
     "info_span": LogScenario(call="info", span=True),
     "info_sentry": LogScenario(call="info", sentry={}),
     "info_sentry_nocrumb": LogScenario(call="info", sentry={"sentry_logging_breadcrumb_level": None}),
@@ -86,6 +83,7 @@ CALLS: typing.Final = {
 
 
 def configure_native(stream: typing.BinaryIO) -> None:
+    orjson = importlib.import_module("orjson")
     structlog.configure(
         processors=[
             structlog.processors.add_log_level,
@@ -100,8 +98,6 @@ def configure_native(stream: typing.BinaryIO) -> None:
 
 def setup(scenario: LogScenario) -> list[typing.Callable[[], object]]:
     """Configure logging (and Sentry, and a span) for the scenario; return what to undo, last first."""
-    if scenario.stdlib_json:
-        logging_instrument._serialize_log_to_string = logging_factory._dumps_stdlib
     devnull = open(os.devnull, "w")  # noqa: PTH123, SIM115
     cleanups: list[typing.Callable[[], object]] = [devnull.close]
 

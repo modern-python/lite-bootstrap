@@ -106,7 +106,7 @@ jobs:
           cache-dependency-glob: "**/pyproject.toml"
       - run: uv python install ${{ matrix.python-version }}
       - run: uv venv --python ${{ matrix.python-version }}
-      - name: Install core + ft-ready extras (orjson/otl-grpc/pyroscope excluded; otl-http included)
+      - name: Install core + ft-ready extras (otl-grpc/pyroscope excluded; otl-http included)
         run: uv pip install ".[${{ matrix.extras }}]"
       - name: Free-threaded smoke test
         run: .venv/bin/python scripts/ft_smoke.py
@@ -127,7 +127,7 @@ jobs:
           # venv-create/cleanup hiccup can't abort the loop before every extra is
           # checked — failures are collected explicitly in `failed` below.
           set +e
-          extras="orjson sentry pyroscope otl otl-http logging free-all \
+          extras="sentry pyroscope otl otl-http logging free-all \
             fastapi fastapi-sentry fastapi-otl fastapi-logging fastapi-metrics fastapi-all \
             litestar litestar-sentry litestar-otl litestar-logging litestar-metrics litestar-all \
             faststream faststream-sentry faststream-otl faststream-logging faststream-metrics faststream-all \
@@ -165,10 +165,9 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         target: [free, fastapi, litestar, faststream, fastmcp]
         # These `include` entries name an existing `target`, so each adds `extras` to that
-        # target's five combinations rather than creating a job of its own. `free` carries
-        # orjson because it belongs to no *-all extra.
+        # target's five combinations rather than creating a job of its own.
         include:
-          - {target: free, extras: "--extra free-all --extra orjson"}
+          - {target: free, extras: "--extra free-all"}
           - {target: fastapi, extras: "--extra fastapi-all"}
           - {target: litestar, extras: "--extra litestar-all"}
           - {target: faststream, extras: "--extra faststream-all"}
