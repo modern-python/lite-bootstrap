@@ -38,6 +38,7 @@ Issues = "https://github.com/modern-python/lite-bootstrap/issues"
 Changelog = "https://github.com/modern-python/lite-bootstrap/releases"
 
 [project.optional-dependencies]
+orjson = []
 sentry = [
     # >=2.70 for the top-level `data_collection` option, which SentryInstrument passes.
     # Support the SDK 2.x and 3.x logging and error-capture APIs.

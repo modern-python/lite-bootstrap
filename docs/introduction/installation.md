@@ -41,6 +41,8 @@ For example, if you want to bootstrap litestar with structlog and opentelemetry 
       poetry add "lite-bootstrap[litestar-logging,litestar-otl]"
       ```
 
-## Breaking changes
+## JSON logging
 
-Remove `orjson` from your `lite-bootstrap` extras when upgrading to the next major release. Logging uses the standard-library JSON serializer.
+Logging uses the standard-library JSON serializer. The `orjson` extra is an empty compatibility
+alias in 2.1 and will be removed in the next major release. Remove it from your extras and regenerate
+your lockfile. If you added a direct `orjson` pin solely for lite-bootstrap, remove that pin too.
