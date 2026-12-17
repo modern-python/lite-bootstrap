@@ -2,12 +2,6 @@ import dataclasses
 import json
 import typing
 
-from lite_bootstrap import import_checker
-
-
-if import_checker.is_orjson_installed:
-    import orjson
-
 
 class _RenderedLine(str):
     """A rendered JSON line marked for Sentry normalization before stdlib logging."""
@@ -15,19 +9,8 @@ class _RenderedLine(str):
     __slots__ = ()
 
 
-def _dumps_orjson(value: typing.Any, **kwargs: typing.Any) -> str:  # noqa: ANN401
-    return orjson.dumps(value, **kwargs).decode()
-
-
-def _dumps_stdlib(value: typing.Any, **kwargs: typing.Any) -> str:  # noqa: ANN401
-    # Match orjson's compact, UTF-8 output shape so log lines stay byte-identical.
+def _serialize_log_to_string(value: typing.Any, **kwargs: typing.Any) -> str:  # noqa: ANN401
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False, **kwargs)
-
-
-# orjson has no free-threaded wheels and refuses to build on ft; fall back to the
-# stdlib json accelerator (always ft-native) when it is absent. See ADR-0004.
-_serialize_log_to_string = _dumps_orjson if import_checker.is_orjson_installed else _dumps_stdlib
-_json_loads = orjson.loads if import_checker.is_orjson_installed else json.loads
 
 
 # Meta-keys the producer's structlog processor chain emits at the top level of every
@@ -63,8 +46,8 @@ class StructuredLogPayload:
         if not formatted.startswith("{"):
             return None
         try:
-            loaded = _json_loads(formatted)
-        except json.JSONDecodeError:  # orjson.JSONDecodeError subclasses this
+            loaded = json.loads(formatted)
+        except json.JSONDecodeError:
             return None
         if not isinstance(loaded, dict):  # pragma: no cover - JSON starting with "{" is always an object
             return None

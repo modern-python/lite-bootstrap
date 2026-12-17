@@ -41,4 +41,3 @@ is_fastmcp_installed = find_spec("fastmcp") is not None
 is_fastmcp_opentelemetry_installed = (
     is_opentelemetry_installed and is_fastmcp_installed and _safe_find_spec("opentelemetry.instrumentation.asgi")
 )
-is_orjson_installed = find_spec("orjson") is not None

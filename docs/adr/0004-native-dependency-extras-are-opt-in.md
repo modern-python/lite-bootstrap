@@ -1,5 +1,7 @@
 # Native-dependency extras are opt-in, and never per-framework variants
 
+The logging backend now uses standard-library JSON. The text below records the original decision.
+
 Free-threaded CPython has wheels for neither `orjson` nor `grpcio`, and PEP 508 has no environment
 marker for "GIL enabled", so neither can be required conditionally. Both are therefore opt-in:
 `orjson` is its own extra (`logging` is `structlog` only) with the logging serializer falling back to
