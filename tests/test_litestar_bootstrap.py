@@ -16,6 +16,7 @@ import structlog
 from litestar import status_codes
 from litestar.config.app import AppConfig
 from litestar.middleware.logging import LoggingMiddlewareConfig
+from litestar.params import FromPath, JSONBody
 from litestar.plugins import InitPluginProtocol
 from litestar.plugins.opentelemetry import OpenTelemetryPlugin
 from litestar.testing import TestClient
@@ -229,7 +230,7 @@ def test_litestar_bootstrapper_with_missing_instrument_dependency(
 
 def test_litestar_otel_span_naming(litestar_config: LitestarConfig) -> None:
     @litestar.get("/items/{item_id:int}")
-    async def get_item(item_id: int) -> dict[str, int]:
+    async def get_item(item_id: FromPath[int]) -> dict[str, int]:
         return {"item_id": item_id}
 
     config = dataclasses.replace(litestar_config, application_config=AppConfig(route_handlers=[get_item]))
@@ -268,7 +269,7 @@ def test_litestar_request_logger(litestar_config: LitestarConfig) -> None:
 
 def _scrape_prometheus_path_labels(config: LitestarConfig, handler_path: str, request_path: str) -> str:
     @litestar.get(handler_path)
-    async def _handler(user_id: int) -> dict[str, int]:
+    async def _handler(user_id: FromPath[int]) -> dict[str, int]:
         return {"user_id": user_id}
 
     config = dataclasses.replace(config, application_config=AppConfig(route_handlers=[_handler]))
@@ -382,7 +383,7 @@ def _post_password(config: LitestarConfig) -> list[str]:
     """Bootstrap, POST credentials, and return the log lines Litestar emitted for that request."""
 
     @litestar.post("/login")
-    async def _login_handler(data: dict[str, str]) -> dict[str, str]:
+    async def _login_handler(data: JSONBody[dict[str, str]]) -> dict[str, str]:
         return data
 
     config = dataclasses.replace(config, application_config=AppConfig(route_handlers=[_login_handler]))
@@ -552,7 +553,7 @@ def test_litestar_access_logging_excluded_paths_none_when_all_degenerate(
 
 def test_litestar_bootstrap_fills_unset_request_max_body_size(litestar_config: LitestarConfig) -> None:
     @litestar.post("/echo")
-    async def echo_handler(data: dict[str, str]) -> dict[str, str]:
+    async def echo_handler(data: JSONBody[dict[str, str]]) -> dict[str, str]:
         return data
 
     config = dataclasses.replace(litestar_config, application_config=AppConfig(route_handlers=[echo_handler]))
@@ -570,7 +571,7 @@ def test_litestar_bootstrap_keeps_explicit_request_max_body_size(litestar_config
     explicit_max_body_size = 42
 
     @litestar.post("/echo")
-    async def echo_handler(data: dict[str, str]) -> dict[str, str]:
+    async def echo_handler(data: JSONBody[dict[str, str]]) -> dict[str, str]:
         return data  # pragma: no cover -- body exceeds the limit before this runs
 
     config = dataclasses.replace(
@@ -676,7 +677,7 @@ def test_litestar_otel_keeps_caller_supplied_excluded_urls_as_regexes(litestar_c
     """`opentelemetry_excluded_urls` entries are OpenTelemetry regexes, so anchoring must not touch them."""
 
     @litestar.get("/items/{item_id:int}")
-    async def get_item(item_id: int) -> dict[str, int]:
+    async def get_item(item_id: FromPath[int]) -> dict[str, int]:
         return {"item_id": item_id}
 
     config = dataclasses.replace(
@@ -840,7 +841,7 @@ def test_litestar_otel_keeps_user_plugins(litestar_config: LitestarConfig) -> No
 
 def test_litestar_otel_span_carries_route_template(litestar_config: LitestarConfig) -> None:
     @litestar.get("/users/{user_id:int}")
-    async def get_user(user_id: int) -> dict[str, int]:
+    async def get_user(user_id: FromPath[int]) -> dict[str, int]:
         return {"user_id": user_id}
 
     config = dataclasses.replace(litestar_config, application_config=AppConfig(route_handlers=[get_user]))

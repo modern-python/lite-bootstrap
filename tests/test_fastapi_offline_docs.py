@@ -32,7 +32,6 @@ def test_fastapi_offline_docs() -> None:
 def test_fastapi_offline_docs_root_path() -> None:
     app = FastAPI(
         title="Tests",
-        root_path="/some-root-path",
         docs_url="/custom_docs",
         swagger_ui_oauth2_redirect_url=None,
     )
@@ -89,7 +88,7 @@ def test_fastapi_offline_docs_raises_without_openapi_url() -> None:
 
 def test_offline_docs_rejects_unsafe_root_path() -> None:
     malicious_root = "/foo</script><script>alert(1)</script>"
-    app = FastAPI(title="Tests", root_path=malicious_root, docs_url="/custom_docs", redoc_url="/custom_redoc")
+    app = FastAPI(title="Tests", docs_url="/custom_docs", redoc_url="/custom_redoc")
     enable_offline_docs(app, static_path="/static")
 
     with TestClient(app, root_path=malicious_root) as client:
